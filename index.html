@@ -289,6 +289,18 @@ h1.title, h2.title { font-size: var(--fs-h2); }
   .thumbs { gap: 6px; }
 }
 
+/* téléphones et tablettes : zones de toucher plus grandes, textes qui ne se serrent pas */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (pointer: coarse), (max-width: 760px) {
+  .nav a { padding-block: 14px; }
+  .crumbs a, .site-footer nav a { display: inline-block; padding-block: 10px; }
+  .menu-item { min-height: 48px; }
+}
+@media (max-width: 600px) {
+  .card .info { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .product-info .title { font-size: clamp(1.7rem, 8vw, 2.2rem); }
+  .nav { gap: 18px; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; }
