@@ -676,8 +676,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   window.addEventListener('pagehide', sendDuration);
   // présence en direct : un signal par tranche de 2 minutes (heure UTC) tant que la page est ouverte et visible
   const liveWin = () => { const d = new Date(); d.setUTCSeconds(0, 0); d.setUTCMinutes(d.getUTCMinutes() - d.getUTCMinutes() % 2); return d.toISOString().slice(0, 16); };
+  // identifiant aléatoire et anonyme propre à cet appareil (deux ordinateurs sur le même Wi-Fi comptent pour deux)
+  let device = '';
+  try { device = localStorage.getItem('evaz-device') || ''; } catch (e) {}
+  if (!device) { device = Math.random().toString(36).slice(2, 10); try { localStorage.setItem('evaz-device', device); } catch (e) {} }
   let lastLive = '';
-  const beat = () => { if (document.hidden) return; const w = liveWin(); if (w !== lastLive) { lastLive = w; trackEvent('live/' + w, 'En ligne ' + w); } };
+  const beat = () => { if (document.hidden) return; const w = liveWin(); if (w !== lastLive) { lastLive = w; trackEvent('live/' + w + '/' + device, 'En ligne ' + w); } };
   setInterval(beat, 15000); beat();
   document.addEventListener('visibilitychange', beat);
 

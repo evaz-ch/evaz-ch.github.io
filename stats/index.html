@@ -347,10 +347,18 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
     try {
       const s = new Date(); s.setMinutes(0, 0, 0); s.setHours(s.getHours() - 1);
       const e = new Date(); e.setMinutes(0, 0, 0); e.setHours(e.getHours() + 1);
-      const r = await api('/stats/hits', { start: iso(s), end: iso(e), limit: 200 });
-      const c = {}; (r.hits || []).forEach(h => { if (h.path.startsWith('live/')) c[h.path.slice(5)] = h.count; });
+      const r = await api('/stats/hits', { start: iso(s), end: iso(e), limit: 500 });
+      // live/<tranche>/<appareil> : un chemin par appareil ; ancien format live/<tranche> = nombre de visiteurs
+      const ids = {}, add = (w, id) => { (ids[w] = ids[w] || new Set()).add(id); };
+      (r.hits || []).forEach(h => {
+        if (!h.path.startsWith('live/')) return;
+        const [, w, id] = h.path.split('/');
+        if (id) add(w, id); else for (let k = 0; k < h.count; k++) add(w, 'ancien-' + k);
+      });
+      const c = {}; Object.keys(ids).forEach(w => { c[w] = ids[w].size; });
       const now = Date.now();
-      const n = Math.max(c[liveWin(now)] || 0, c[liveWin(now - 120e3)] || 0);
+      const cur = ids[liveWin(now)] || new Set(), prev = ids[liveWin(now - 120e3)] || new Set();
+      const n = new Set([...cur, ...prev].filter(x => !x.startsWith('ancien-'))).size || Math.max(cur.size, prev.size);
       $('live').textContent = fmt(n);
       liveSeries = [];
       for (let k = 29; k >= 0; k--) {
