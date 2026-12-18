@@ -72,6 +72,8 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
 .live { grid-template-columns: 1fr; gap: 4px; margin: 0 0 12px; border-color: #1f3a2c; }
 .live b { font-family: var(--mono); font-size: 2.6rem; font-weight: 500; line-height: 1; color: var(--good); }
 .live small { color: var(--muted); font-size: .8rem; }
+.livechart { position: relative; height: 130px; margin-top: 10px; }
+.livechart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .liverow { display: flex; align-items: center; gap: 8px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 0 rgba(62, 207, 142, .6); animation: pulse 2s infinite; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 9px rgba(62, 207, 142, 0); } 100% { box-shadow: 0 0 0 0 rgba(62, 207, 142, 0); } }
@@ -121,6 +123,8 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
       <div class="liverow"><span class="dot" aria-hidden="true"></span><span class="label">En ce moment sur le site</span></div>
       <b id="live">–</b>
       <small id="live-note">visiteurs actifs ces 2 dernières minutes · mis à jour toutes les 20 s</small>
+      <div class="livechart" id="livechart"><svg></svg></div>
+      <small>Connexions sur la dernière heure, par tranche de 2 minutes</small>
     </section>
 
     <div class="kpis">
@@ -319,7 +323,25 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
   }
   // ---------- en direct ----------
   const liveWin = ms => { const d = new Date(ms); d.setUTCSeconds(0, 0); d.setUTCMinutes(d.getUTCMinutes() - d.getUTCMinutes() % 2); return d.toISOString().slice(0, 16); };
-  let liveBusy = false;
+  let liveBusy = false, liveSeries = [];
+  const liveSvg = $('livechart').querySelector('svg');
+  const drawLive = () => {
+    const W = liveSvg.clientWidth, H = liveSvg.clientHeight;
+    if (!W || !liveSeries.length) return;
+    const max = Math.max(2, ...liveSeries.map(s => s.v)), L = 22, B = 18, n = liveSeries.length;
+    const x = i => L + (W - L - 6) * i / (n - 1), y = v => 6 + (H - B - 6) * (1 - v / max);
+    const pts = liveSeries.map((s, i) => x(i).toFixed(1) + ',' + y(s.v).toFixed(1)).join(' ');
+    const step = W < 420 ? 10 : 5;
+    let g = '';
+    for (const v of [0, Math.round(max / 2), max]) g += `<line x1="${L}" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" stroke="#1f2a24"/><text x="0" y="${y(v) + 3}" fill="#9aa3ae" font-size="9" font-family="DM Mono, monospace">${v}</text>`;
+    liveSeries.forEach((s, i) => { if (i % step === 0 || i === n - 1) g += `<text x="${x(i)}" y="${H - 4}" fill="#9aa3ae" font-size="9" text-anchor="${i === n - 1 ? 'end' : 'middle'}" font-family="DM Mono, monospace">${esc(s.l)}</text>`; });
+    liveSvg.innerHTML = g +
+      `<polygon points="${x(0)},${y(0)} ${pts} ${x(n - 1)},${y(0)}" fill="rgba(62,207,142,.15)"/>` +
+      `<polyline points="${pts}" fill="none" stroke="#3ecf8e" stroke-width="2" stroke-linejoin="round"/>` +
+      `<circle cx="${x(n - 1)}" cy="${y(liveSeries[n - 1].v)}" r="3.5" fill="#3ecf8e"/>` +
+      liveSeries.map((s, i) => `<rect x="${x(i) - 4}" y="0" width="8" height="${H}" fill="transparent"><title>${esc(s.l)} : ${s.v}</title></rect>`).join('');
+  };
+  new ResizeObserver(drawLive).observe(liveSvg);
   async function loadLive() {
     if (liveBusy || $('app').hidden) return; liveBusy = true;
     try {
@@ -330,6 +352,12 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
       const now = Date.now();
       const n = Math.max(c[liveWin(now)] || 0, c[liveWin(now - 120e3)] || 0);
       $('live').textContent = fmt(n);
+      liveSeries = [];
+      for (let k = 29; k >= 0; k--) {
+        const t = now - k * 120e3, key = liveWin(t), d = new Date(Date.parse(key + ':00Z'));
+        liveSeries.push({ v: c[key] || 0, l: String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') });
+      }
+      drawLive();
       $('live-note').textContent = (n === 1 ? 'visiteur actif' : 'visiteurs actifs') + ' ces 2 dernières minutes · vérifié à ' + new Date().toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     } catch (err) { $('live-note').textContent = 'En direct indisponible : ' + err.message; }
     liveBusy = false;
