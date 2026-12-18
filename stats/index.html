@@ -207,17 +207,27 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
 
   // ---------- appels à l'API (4 requêtes/seconde maximum chez GoatCounter) ----------
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  async function api(path, params) {
-    const u = new URL(API + path);
-    Object.entries(params || {}).forEach(([k, v]) => u.searchParams.set(k, v));
-    for (let i = 0; i < 4; i++) {
-      const r = await fetch(u, { headers: { Authorization: 'Bearer ' + store.get('key') } });
-      if (r.status === 429) { await wait(1200); continue; }
-      if (!r.ok) throw new Error('GoatCounter a répondu ' + r.status);
-      await wait(300);
-      return r.json();
-    }
-    throw new Error('Trop de requêtes, réessaie dans un instant.');
+  let queue = Promise.resolve();
+  function api(path, params) {
+    const job = queue.then(async () => {
+      const u = new URL(API + path);
+      Object.entries(params || {}).forEach(([k, v]) => u.searchParams.set(k, v));
+      for (let i = 0; i < 8; i++) {
+        const r = await fetch(u, { headers: { Authorization: 'Bearer ' + store.get('key') } });
+        if (r.status === 429) {
+          const reset = Number(r.headers.get('X-Rate-Limit-Reset')) || 2;
+          $('status').textContent = 'GoatCounter demande de patienter, reprise dans ' + reset + ' s…';
+          await wait((reset + 1) * 1000);
+          continue;
+        }
+        if (!r.ok) throw new Error('GoatCounter a répondu ' + r.status);
+        await wait(700);
+        return r.json();
+      }
+      throw new Error('GoatCounter est occupé, réessaie dans une minute.');
+    });
+    queue = job.catch(() => {});
+    return job;
   }
 
   // ---------- période ----------
@@ -232,9 +242,13 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
   };
   document.querySelectorAll('.periods button').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('.periods button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
-    days = Number(b.dataset.days); load();
+    days = Number(b.dataset.days); if (!loading) load();
   }));
-  $('refresh').addEventListener('click', () => { loadLive().then(load); });
+  $('refresh').addEventListener('click', async () => {
+    const b = $('refresh'); if (b.disabled) return;
+    b.disabled = true; b.textContent = 'Chargement…';
+    try { await loadLive(); await load(); } finally { b.disabled = false; b.textContent = 'Actualiser'; }
+  });
 
   // ---------- affichage ----------
   const rows = (id, list) => {
