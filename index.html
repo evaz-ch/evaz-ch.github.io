@@ -306,6 +306,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   *, *::before, *::after { transition: none !important; }
 }
 </style>
+<script>window.goatcounter = { no_onload: true };</script>
+<script data-goatcounter="https://evaz.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
 
@@ -640,6 +642,39 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 <script>
 {
+  // ---------- Statistiques (GoatCounter, sans cookies, anonymes) ----------
+  const gcQueue = [];
+  const gc = o => {
+    if (window.goatcounter && window.goatcounter.count) window.goatcounter.count(o);
+    else gcQueue.push(o);
+  };
+  const flush = setInterval(() => {
+    if (window.goatcounter && window.goatcounter.count) { gcQueue.splice(0).forEach(o => window.goatcounter.count(o)); clearInterval(flush); }
+  }, 500);
+  setTimeout(() => clearInterval(flush), 30000);
+  const trackEvent = (name, title) => gc({ path: name, title: title || name, event: true });
+  // temps passé : une durée arrondie par passage sur une page, envoyée en quittant la page
+  const buckets = [[10, '0-10s'], [30, '10-30s'], [60, '30-60s'], [180, '1-3min'], [600, '3-10min'], [Infinity, '10min+']];
+  let viewStart = Date.now(), viewName = null;
+  const sendDuration = () => {
+    if (!viewName) return;
+    const s = (Date.now() - viewStart) / 1000;
+    if (s < 1) return;
+    const b = buckets.find(x => s < x[0])[1];
+    trackEvent('temps/' + viewName + '/' + b, 'Temps sur ' + viewName + ' : ' + b);
+    viewName = null;
+  };
+  const startView = name => {
+    sendDuration();
+    viewName = name; viewStart = Date.now();
+    gc({ path: name === 'accueil' ? '/' : '/' + name, title: name === 'accueil' ? 'Accueil' : name });
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { const n = viewName; sendDuration(); viewName = n; }
+    else viewStart = Date.now();
+  });
+  window.addEventListener('pagehide', sendDuration);
+
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Menu déroulant T-shirts : chaque choix filtre la grille d'articles
@@ -688,6 +723,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
         window.scrollTo({ top: homeY, behavior: 'instant' });
       }
     }
+    if (changed) startView(view === 'home' ? 'accueil' : view);
     current = view;
   }
   window.addEventListener('hashchange', route);
@@ -771,6 +807,15 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       if (panel) panel.hidden = !open;
     });
   });
+
+  // Clics suivis dans les statistiques
+  document.querySelectorAll('.menu-item').forEach(b => b.addEventListener('click', () => trackEvent('clic/categorie/' + b.dataset.cat, 'Catégorie ' + b.dataset.cat)));
+  document.querySelectorAll('.swatch').forEach(b => b.addEventListener('click', () => trackEvent('clic/couleur/' + b.dataset.gallery.replace('gallery-', '') + '/' + b.dataset.color, 'Couleur ' + b.dataset.color)));
+  document.querySelectorAll('a[href*="tiktok.com"]').forEach(a => a.addEventListener('click', () => trackEvent('clic/tiktok', 'Ouverture TikTok')));
+  document.querySelectorAll('a[href*="instagram.com"]').forEach(a => a.addEventListener('click', () => trackEvent('clic/instagram', 'Ouverture Instagram')));
+  document.querySelectorAll('.qr-toggle').forEach(b => b.addEventListener('click', () => { if (b.getAttribute('aria-expanded') === 'true') trackEvent('clic/qr/' + b.getAttribute('aria-controls').replace('qr-', ''), 'QR code affiché'); }));
+  document.querySelectorAll('[data-scroll="contact"]').forEach(a => a.addEventListener('click', () => trackEvent('clic/contacter/' + (a.closest('.product') || {}).id, 'Bouton Nous contacter')));
+  document.getElementById('copy-mail').addEventListener('click', () => trackEvent('clic/copier-email', 'Email copié'));
 
   // Copier l'adresse email
   const copyBtn = document.getElementById('copy-mail');

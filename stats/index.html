@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EVAZ Stats</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="EVAZ Stats">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=DM+Mono:wght@400;500&display=swap">
+<style>
+/* EVAZ Stats : tableau de bord privé, sombre comme une app, chiffres en mono */
+:root {
+  --bg: #0b0d10; --panel: #14181d; --line: #252a31; --fg: #f1f3f5; --muted: #9aa3ae;
+  --accent: #2f6cf6; --good: #3ecf8e; --bad: #ff6b6b;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --mono: "DM Mono", ui-monospace, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--display); -webkit-text-size-adjust: 100%; }
+body { padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+.wrap { max-width: 900px; margin: 0 auto; }
+.label { font-family: var(--mono); font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0; }
+h1, h2 { margin: 0; font-stretch: 120%; text-transform: uppercase; letter-spacing: -.01em; }
+h1 { font-size: 1.6rem; font-weight: 800; }
+h2 { font-size: 1rem; font-weight: 700; }
+.btn { min-height: 48px; padding: 0 18px; border: 1px solid var(--fg); background: var(--fg); color: var(--bg); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; border-radius: 10px; cursor: pointer; }
+.btn.line { background: transparent; color: var(--fg); border-color: var(--line); }
+input { width: 100%; min-height: 50px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-size: 16px; }
+.err { color: var(--bad); font-size: .9rem; min-height: 1.4em; margin: 0; }
+
+/* écrans de réglage / code */
+.gate { min-height: 90vh; display: grid; place-content: center; gap: 18px; max-width: 420px; margin: 0 auto; }
+.gate p { margin: 0; color: var(--muted); }
+.pin { font-family: var(--mono); letter-spacing: .5em; text-align: center; font-size: 1.4rem; }
+
+/* tableau de bord */
+header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 14px 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.logo { font-weight: 900; font-stretch: 125%; font-style: italic; font-size: 1.3rem; }
+.periods { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.periods button { flex: none; min-height: 40px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: transparent; font-family: var(--mono); font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; }
+.periods button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.status { font-family: var(--mono); font-size: .72rem; color: var(--muted); margin: 8px 0 14px; }
+.kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (min-width: 700px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 4px; }
+.kpi b { font-family: var(--mono); font-size: 1.7rem; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kpi small { color: var(--muted); font-size: .8rem; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-top: 12px; display: grid; gap: 12px; }
+.grid2 { display: grid; gap: 0 12px; }
+@media (min-width: 700px) { .grid2 { grid-template-columns: 1fr 1fr; } }
+.chart { position: relative; height: 180px; }
+.chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rows { display: grid; gap: 8px; }
+.row { display: grid; gap: 4px; }
+.row .t { display: flex; justify-content: space-between; gap: 10px; font-size: .9rem; }
+.row .t span:last-child { font-family: var(--mono); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.empty { color: var(--muted); font-size: .9rem; margin: 0; }
+.foot { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.note { color: var(--muted); font-size: .8rem; margin: 14px 0 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 1. premier lancement : clé API + code -->
+  <section class="gate" id="setup" hidden>
+    <p class="label">EVAZ Stats · Réglage</p>
+    <h1>Ton app de statistiques</h1>
+    <p>Colle la clé API de ton compte GoatCounter (evaz.goatcounter.com → Settings → API) et choisis un code à 4 chiffres ou plus. Les deux restent uniquement sur ce téléphone.</p>
+    <input id="key" type="password" autocomplete="off" placeholder="Clé API GoatCounter">
+    <input id="newpin" class="pin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Code">
+    <button class="btn" id="save">Enregistrer</button>
+    <p class="err" id="setup-err" role="alert"></p>
+  </section>
+
+  <!-- 2. verrou : code -->
+  <section class="gate" id="lock" hidden>
+    <p class="label">EVAZ Stats</p>
+    <h1>Entre ton code</h1>
+    <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Code">
+    <button class="btn" id="unlock">Ouvrir</button>
+    <p class="err" id="lock-err" role="alert"></p>
+  </section>
+
+  <!-- 3. tableau de bord -->
+  <main id="app" hidden>
+    <header class="top">
+      <span class="logo">EVAZ <span class="label" style="display:inline">Stats</span></span>
+      <button class="btn line" id="refresh" style="min-height:40px">Actualiser</button>
+    </header>
+    <nav class="periods" aria-label="Période">
+      <button data-days="0" aria-pressed="true">Aujourd'hui</button>
+      <button data-days="7" aria-pressed="false">7 jours</button>
+      <button data-days="30" aria-pressed="false">30 jours</button>
+      <button data-days="90" aria-pressed="false">3 mois</button>
+      <button data-days="365" aria-pressed="false">1 an</button>
+    </nav>
+    <p class="status" id="status">Chargement…</p>
+
+    <div class="kpis">
+      <div class="kpi"><span class="label">Visiteurs</span><b id="k-visitors">–</b><small>visites uniques</small></div>
+      <div class="kpi"><span class="label">Pages vues</span><b id="k-views">–</b><small>accueil + articles</small></div>
+      <div class="kpi"><span class="label">Temps moyen</span><b id="k-time">–</b><small>par page consultée</small></div>
+      <div class="kpi"><span class="label">Contacts</span><b id="k-contacts">–</b><small>clics email, TikTok, Instagram</small></div>
+    </div>
+
+    <section class="card">
+      <h2>Visites</h2>
+      <div class="chart" id="chart"><svg></svg></div>
+    </section>
+
+    <section class="card">
+      <h2>Produits les plus regardés</h2>
+      <div class="rows" id="products"></div>
+    </section>
+
+    <div class="grid2">
+      <section class="card"><h2>Catégories choisies</h2><div class="rows" id="cats"></div></section>
+      <section class="card"><h2>Couleurs cliquées</h2><div class="rows" id="colors"></div></section>
+      <section class="card"><h2>Temps passé</h2><div class="rows" id="times"></div></section>
+      <section class="card"><h2>Actions de contact</h2><div class="rows" id="actions"></div></section>
+      <section class="card"><h2>D'où viennent les visiteurs</h2><div class="rows" id="refs"></div></section>
+      <section class="card"><h2>Pays</h2><div class="rows" id="locations"></div></section>
+      <section class="card"><h2>Appareils</h2><div class="rows" id="sizes"></div></section>
+      <section class="card"><h2>Systèmes</h2><div class="rows" id="systems"></div></section>
+      <section class="card"><h2>Navigateurs</h2><div class="rows" id="browsers"></div></section>
+    </div>
+
+    <div class="foot">
+      <a class="btn line" href="https://evaz.goatcounter.com/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Tableau complet ↗</a>
+      <button class="btn line" id="lockbtn">Verrouiller</button>
+      <button class="btn line" id="reset">Changer clé / code</button>
+    </div>
+    <p class="note">Statistiques anonymes : on voit le nombre de visiteurs, leur pays, leur appareil et ce qu'ils regardent, jamais leur identité.</p>
+  </main>
+</div>
+
+<script>
+{
+  const API = 'https://evaz.goatcounter.com/api/v0';
+  const $ = id => document.getElementById(id);
+  const store = {
+    get: k => { try { return localStorage.getItem('evaz-stats-' + k); } catch (e) { return null; } },
+    set: (k, v) => { try { localStorage.setItem('evaz-stats-' + k, v); } catch (e) {} },
+    del: k => { try { localStorage.removeItem('evaz-stats-' + k); } catch (e) {} }
+  };
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = n => Number(n || 0).toLocaleString('fr-CH');
+  const hash = async s => {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('evaz:' + s));
+    return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+  };
+  const show = id => ['setup', 'lock', 'app'].forEach(s => { $(s).hidden = s !== id; });
+
+  // ---------- démarrage : réglage, verrou ou tableau ----------
+  if (!store.get('key') || !store.get('pin')) show('setup'); else { show('lock'); setTimeout(() => $('pin').focus(), 50); }
+
+  $('save').addEventListener('click', async () => {
+    const key = $('key').value.trim(), pin = $('newpin').value.trim();
+    if (key.length < 20) { $('setup-err').textContent = 'La clé API semble incomplète : colle-la en entier.'; return; }
+    if (!/^\d{4,}$/.test(pin)) { $('setup-err').textContent = 'Choisis un code d’au moins 4 chiffres.'; return; }
+    $('setup-err').textContent = 'Vérification de la clé…';
+    const ok = await fetch(API + '/me', { headers: { Authorization: 'Bearer ' + key } }).then(r => r.ok).catch(() => false);
+    if (!ok) { $('setup-err').textContent = 'Clé refusée par GoatCounter. Vérifie qu’elle a le droit « Read statistics ».'; return; }
+    store.set('key', key); store.set('pin', await hash(pin));
+    $('key').value = $('newpin').value = ''; $('setup-err').textContent = '';
+    openApp();
+  });
+  const tryUnlock = async () => {
+    if (await hash($('pin').value.trim()) === store.get('pin')) { $('pin').value = ''; $('lock-err').textContent = ''; openApp(); }
+    else { $('lock-err').textContent = 'Code incorrect.'; $('pin').value = ''; }
+  };
+  $('unlock').addEventListener('click', tryUnlock);
+  $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
+  $('lockbtn').addEventListener('click', () => { show('lock'); });
+  $('reset').addEventListener('click', () => { store.del('key'); store.del('pin'); show('setup'); });
+
+  // ---------- appels à l'API (4 requêtes/seconde maximum chez GoatCounter) ----------
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  async function api(path, params) {
+    const u = new URL(API + path);
+    Object.entries(params || {}).forEach(([k, v]) => u.searchParams.set(k, v));
+    for (let i = 0; i < 4; i++) {
+      const r = await fetch(u, { headers: { Authorization: 'Bearer ' + store.get('key') } });
+      if (r.status === 429) { await wait(1200); continue; }
+      if (!r.ok) throw new Error('GoatCounter a répondu ' + r.status);
+      await wait(300);
+      return r.json();
+    }
+    throw new Error('Trop de requêtes, réessaie dans un instant.');
+  }
+
+  // ---------- période ----------
+  let days = 0;
+  const range = () => {
+    const end = new Date(); const start = new Date(); start.setHours(0, 0, 0, 0);
+    if (days) start.setDate(start.getDate() - (days - 1));
+    const d = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+    return { start: d(start), end: d(end) };
+  };
+  document.querySelectorAll('.periods button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.periods button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    days = Number(b.dataset.days); load();
+  }));
+  $('refresh').addEventListener('click', () => load());
+
+  // ---------- affichage ----------
+  const rows = (id, list) => {
+    const max = Math.max(1, ...list.map(x => x[1]));
+    $(id).innerHTML = list.length ? list.map(([n, c]) =>
+      `<div class="row"><div class="t"><span>${esc(n)}</span><span>${fmt(c)}</span></div><div class="bar"><i style="width:${Math.round(c / max * 100)}%"></i></div></div>`
+    ).join('') : '<p class="empty">Pas encore de données sur cette période.</p>';
+  };
+  let series = [];
+  const chartSvg = $('chart').querySelector('svg');
+  const drawChart = () => {
+    const W = chartSvg.clientWidth, H = chartSvg.clientHeight;
+    if (!W || !series.length) { chartSvg.innerHTML = ''; return; }
+    const max = Math.max(1, ...series.map(s => s.v)), pad = 20, bw = (W - pad) / series.length;
+    const small = W < 520;
+    chartSvg.innerHTML =
+      `<line x1="${pad}" x2="${W}" y1="${H - 18}" y2="${H - 18}" stroke="#252a31"/>` +
+      `<text x="0" y="12" fill="#9aa3ae" font-size="10" font-family="DM Mono, monospace">${fmt(max)}</text>` +
+      series.map((s, i) => {
+        const h = (H - 34) * s.v / max, x = pad + i * bw + bw * .15, w = Math.max(1, bw * .7);
+        const showLabel = !small ? (series.length <= 31 || i % Math.ceil(series.length / 12) === 0) : i % Math.ceil(series.length / 6) === 0;
+        return `<rect x="${x}" y="${H - 18 - h}" width="${w}" height="${h}" rx="2" fill="#2f6cf6"><title>${esc(s.l)} : ${s.v}</title></rect>` +
+          (showLabel ? `<text x="${x + w / 2}" y="${H - 4}" fill="#9aa3ae" font-size="9" text-anchor="middle" font-family="DM Mono, monospace">${esc(s.short)}</text>` : '');
+      }).join('');
+  };
+  new ResizeObserver(drawChart).observe(chartSvg);
+
+  const PRODUCTS = { '/tshirt-dragon': 'T-shirt Dragon (Jersey)', '/tshirt-fleurs': 'T-shirt Fleurs', '/tshirt-simple': 'T-shirt Simple', '/': 'Accueil / boutique' };
+  const MID = { '0-10s': 5, '10-30s': 20, '30-60s': 45, '1-3min': 120, '3-10min': 390, '10min+': 900 };
+  const ORDER = Object.keys(MID);
+  const dur = s => s < 60 ? Math.round(s) + ' s' : Math.floor(s / 60) + ' min ' + String(Math.round(s % 60)).padStart(2, '0');
+
+  let loading = false;
+  async function load() {
+    if (loading) return; loading = true;
+    $('status').textContent = 'Chargement…';
+    try {
+      const p = range();
+      const total = await api('/stats/total', { start: p.start, end: p.end });
+      const hits = await api('/stats/hits', { start: p.start, end: p.end, limit: 100, daily: 'true' });
+      const list = hits.hits || [];
+      const pages = list.filter(h => !h.event), events = list.filter(h => h.event);
+
+      $('k-visitors').textContent = fmt(total.total);
+      $('k-views').textContent = fmt(pages.reduce((a, h) => a + (h.count || 0), 0));
+
+      // courbe : visites par heure (aujourd'hui) ou par jour
+      const st = total.stats || [];
+      if (!days) {
+        const hourly = st[st.length - 1] && st[st.length - 1].hourly || [];
+        series = hourly.map((v, i) => ({ v, l: i + ' h', short: i + 'h' }));
+      } else {
+        series = st.map(d => ({ v: d.daily, l: d.day, short: d.day.slice(8) + '/' + d.day.slice(5, 7) }));
+      }
+      drawChart();
+
+      rows('products', Object.keys(PRODUCTS).map(k => [PRODUCTS[k], (pages.find(h => h.path === k) || {}).count || 0]).sort((a, b) => b[1] - a[1]));
+      const evs = prefix => events.filter(h => h.path.startsWith(prefix));
+      rows('cats', evs('clic/categorie/').map(h => [h.path.split('/')[2], h.count]).sort((a, b) => b[1] - a[1]));
+      rows('colors', evs('clic/couleur/').map(h => { const [, , art, col] = h.path.split('/'); return ['T-shirt ' + art + ' · ' + col, h.count]; }).sort((a, b) => b[1] - a[1]));
+
+      // temps : regroupé par durée, moyenne pondérée
+      const tm = evs('temps/'); let n = 0, sum = 0; const byB = {};
+      tm.forEach(h => { const b = h.path.split('/')[2]; byB[b] = (byB[b] || 0) + h.count; n += h.count; sum += (MID[b] || 0) * h.count; });
+      $('k-time').textContent = n ? dur(sum / n) : '–';
+      rows('times', ORDER.filter(b => byB[b]).map(b => [b.replace('min', ' min').replace('s', ' s'), byB[b]]));
+
+      const ACT = { 'clic/copier-email': 'Email copié', 'clic/tiktok': 'TikTok ouvert', 'clic/instagram': 'Instagram ouvert', 'clic/qr/tiktok': 'QR TikTok affiché', 'clic/qr/instagram': 'QR Instagram affiché' };
+      const acts = events.filter(h => ACT[h.path]).map(h => [ACT[h.path], h.count]);
+      evs('clic/contacter/').forEach(h => acts.push(['« Nous contacter » sur ' + h.path.split('/')[2].replace('tshirt-', 'T-shirt '), h.count]));
+      $('k-contacts').textContent = fmt(acts.reduce((a, x) => a + x[1], 0));
+      rows('actions', acts.sort((a, b) => b[1] - a[1]));
+
+      for (const [id, page] of [['refs', 'toprefs'], ['locations', 'locations'], ['sizes', 'sizes'], ['systems', 'systems'], ['browsers', 'browsers']]) {
+        const r = await api('/stats/' + page, { start: p.start, end: p.end, limit: 8 });
+        rows(id, (r.stats || []).map(s => [s.name || s.id || 'Direct / inconnu', s.count]));
+      }
+      $('status').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' }) + ' · ' + p.start + (p.start !== p.end ? ' → ' + p.end : '');
+    } catch (e) {
+      $('status').textContent = 'Erreur : ' + e.message;
+    }
+    loading = false;
+  }
+  function openApp() { show('app'); load(); }
+
+  // installation hors ligne (écran d'accueil)
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
