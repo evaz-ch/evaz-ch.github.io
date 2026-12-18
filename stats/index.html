@@ -221,7 +221,7 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
           continue;
         }
         if (!r.ok) throw new Error('GoatCounter a répondu ' + r.status);
-        await wait(700);
+        await wait(1100);
         return r.json();
       }
       throw new Error('GoatCounter est occupé, réessaie dans une minute.');
@@ -247,7 +247,7 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
   $('refresh').addEventListener('click', async () => {
     const b = $('refresh'); if (b.disabled) return;
     b.disabled = true; b.textContent = 'Chargement…';
-    try { await loadLive(); await load(); } finally { b.disabled = false; b.textContent = 'Actualiser'; }
+    try { await load(); if (days) await loadLive(); } finally { b.disabled = false; b.textContent = 'Actualiser'; }
   });
 
   // ---------- affichage ----------
@@ -281,15 +281,16 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
   const ORDER = Object.keys(MID);
   const dur = s => s < 60 ? Math.round(s) + ' s' : Math.floor(s / 60) + ' min ' + String(Math.round(s % 60)).padStart(2, '0');
 
-  let loading = false;
+  let loading = false, detailsFor = '';
   async function load() {
     if (loading) return; loading = true;
     $('status').textContent = 'Chargement…';
     try {
       const p = range();
       const total = await api('/stats/total', { start: p.start, end: p.end });
-      const hits = await api('/stats/hits', { start: p.start, end: p.end, limit: 100, daily: 'true' });
+      const hits = await api('/stats/hits', { start: p.start, end: p.end, limit: 500, daily: 'true' });
       const list = hits.hits || [];
+      if (!days) await loadLive(hits); // aujourd'hui : le direct vient de la même réponse, sans requête de plus
       const pages = list.filter(h => !h.event), events = list.filter(h => h.event && !h.path.startsWith('live/'));
 
       $('k-visitors').textContent = fmt(Math.max(0, (total.total || 0) - (total.total_events || 0)));
@@ -325,9 +326,12 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
       $('k-contacts').textContent = fmt(acts.reduce((a, x) => a + x[1], 0));
       rows('actions', acts.sort((a, b) => b[1] - a[1]));
 
-      for (const [id, page] of [['refs', 'toprefs'], ['locations', 'locations'], ['sizes', 'sizes'], ['systems', 'systems'], ['browsers', 'browsers']]) {
-        const r = await api('/stats/' + page, { start: p.start, end: p.end, limit: 8 });
-        rows(id, (r.stats || []).map(s => [s.name || s.id || 'Direct / inconnu', s.count]));
+      if (detailsFor !== p.label) {
+        for (const [id, page] of [['refs', 'toprefs'], ['locations', 'locations'], ['sizes', 'sizes'], ['systems', 'systems'], ['browsers', 'browsers']]) {
+          const r = await api('/stats/' + page, { start: p.start, end: p.end, limit: 8 });
+          rows(id, (r.stats || []).map(s => [s.name || s.id || 'Direct / inconnu', s.count]));
+        }
+        detailsFor = p.label;
       }
       $('status').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' }) + ' · ' + p.label;
     } catch (e) {
@@ -356,12 +360,15 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
       liveSeries.map((s, i) => `<rect x="${x(i) - 4}" y="0" width="8" height="${H}" fill="transparent"><title>${esc(s.l)} : ${s.v}</title></rect>`).join('');
   };
   new ResizeObserver(drawLive).observe(liveSvg);
-  async function loadLive() {
+  async function loadLive(given) {
     if (liveBusy || $('app').hidden) return; liveBusy = true;
     try {
-      const s = new Date(); s.setMinutes(0, 0, 0); s.setHours(s.getHours() - 1);
-      const e = new Date(); e.setMinutes(0, 0, 0); e.setHours(e.getHours() + 1);
-      const r = await api('/stats/hits', { start: iso(s), end: iso(e), limit: 500 });
+      let r = given;
+      if (!r) {
+        const s = new Date(); s.setMinutes(0, 0, 0); s.setHours(s.getHours() - 1);
+        const e = new Date(); e.setMinutes(0, 0, 0); e.setHours(e.getHours() + 1);
+        r = await api('/stats/hits', { start: iso(s), end: iso(e), limit: 500 });
+      }
       // live/<tranche>/<appareil> : un chemin par appareil ; ancien format live/<tranche> = nombre de visiteurs
       // live/<tranche>/<appareil> = présent ; live/<tranche>/<appareil>/off = page fermée ou cachée
       const ids = {}, offs = {}, add = (m, w, id) => { (m[w] = m[w] || new Set()).add(id); };
@@ -392,7 +399,7 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
     } catch (err) { $('live-note').textContent = 'En direct indisponible : ' + err.message; }
     liveBusy = false;
   }
-  function openApp() { show('app'); loadLive().then(load); }
+  function openApp() { show('app'); load().then(() => { if (days) loadLive(); }); }
 
   // installation hors ligne (écran d'accueil)
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
