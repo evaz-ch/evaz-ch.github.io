@@ -69,6 +69,13 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
 .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .empty { color: var(--muted); font-size: .9rem; margin: 0; }
 .foot { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.live { grid-template-columns: 1fr; gap: 4px; margin: 0 0 12px; border-color: #1f3a2c; }
+.live b { font-family: var(--mono); font-size: 2.6rem; font-weight: 500; line-height: 1; color: var(--good); }
+.live small { color: var(--muted); font-size: .8rem; }
+.liverow { display: flex; align-items: center; gap: 8px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 0 rgba(62, 207, 142, .6); animation: pulse 2s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 9px rgba(62, 207, 142, 0); } 100% { box-shadow: 0 0 0 0 rgba(62, 207, 142, 0); } }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
 .note { color: var(--muted); font-size: .8rem; margin: 14px 0 0; }
 </style>
 </head>
@@ -109,6 +116,12 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
       <button data-days="365" aria-pressed="false">1 an</button>
     </nav>
     <p class="status" id="status">Chargement…</p>
+
+    <section class="card live">
+      <div class="liverow"><span class="dot" aria-hidden="true"></span><span class="label">En ce moment sur le site</span></div>
+      <b id="live">–</b>
+      <small id="live-note">visiteurs actifs ces 2 dernières minutes · mis à jour toutes les 20 s</small>
+    </section>
 
     <div class="kpis">
       <div class="kpi"><span class="label">Visiteurs</span><b id="k-visitors">–</b><small>visites uniques</small></div>
@@ -205,17 +218,19 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
 
   // ---------- période ----------
   let days = 0;
+  const iso = x => x.toISOString().slice(0, 19) + 'Z';
   const range = () => {
-    const end = new Date(); const start = new Date(); start.setHours(0, 0, 0, 0);
+    const start = new Date(); start.setHours(0, 0, 0, 0);
     if (days) start.setDate(start.getDate() - (days - 1));
+    const end = new Date(); end.setMinutes(0, 0, 0); end.setHours(end.getHours() + 1);
     const d = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
-    return { start: d(start), end: d(end) };
+    return { start: iso(start), end: iso(end), label: d(start) + (days ? ' → ' + d(new Date()) : ''), startDate: start };
   };
   document.querySelectorAll('.periods button').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('.periods button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
     days = Number(b.dataset.days); load();
   }));
-  $('refresh').addEventListener('click', () => load());
+  $('refresh').addEventListener('click', () => { loadLive().then(load); });
 
   // ---------- affichage ----------
   const rows = (id, list) => {
@@ -257,16 +272,19 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
       const total = await api('/stats/total', { start: p.start, end: p.end });
       const hits = await api('/stats/hits', { start: p.start, end: p.end, limit: 100, daily: 'true' });
       const list = hits.hits || [];
-      const pages = list.filter(h => !h.event), events = list.filter(h => h.event);
+      const pages = list.filter(h => !h.event), events = list.filter(h => h.event && !h.path.startsWith('live/'));
 
-      $('k-visitors').textContent = fmt(total.total);
+      $('k-visitors').textContent = fmt(Math.max(0, (total.total || 0) - (total.total_events || 0)));
       $('k-views').textContent = fmt(pages.reduce((a, h) => a + (h.count || 0), 0));
 
       // courbe : visites par heure (aujourd'hui) ou par jour
       const st = total.stats || [];
       if (!days) {
-        const hourly = st[st.length - 1] && st[st.length - 1].hourly || [];
-        series = hourly.map((v, i) => ({ v, l: i + ' h', short: i + 'h' }));
+        const now = Date.now(), from = p.startDate.getTime(); series = [];
+        st.forEach(d => (d.hourly || []).forEach((v, i) => {
+          const t = Date.parse(d.day + 'T00:00:00Z') + i * 3600e3;
+          if (t >= from && t <= now) { const h = new Date(t).getHours(); series.push({ v, l: h + ' h', short: h + 'h' }); }
+        }));
       } else {
         series = st.map(d => ({ v: d.daily, l: d.day, short: d.day.slice(8) + '/' + d.day.slice(5, 7) }));
       }
@@ -293,13 +311,33 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
         const r = await api('/stats/' + page, { start: p.start, end: p.end, limit: 8 });
         rows(id, (r.stats || []).map(s => [s.name || s.id || 'Direct / inconnu', s.count]));
       }
-      $('status').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' }) + ' · ' + p.start + (p.start !== p.end ? ' → ' + p.end : '');
+      $('status').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' }) + ' · ' + p.label;
     } catch (e) {
       $('status').textContent = 'Erreur : ' + e.message;
     }
     loading = false;
   }
-  function openApp() { show('app'); load(); }
+  // ---------- en direct ----------
+  const liveWin = ms => { const d = new Date(ms); d.setUTCSeconds(0, 0); d.setUTCMinutes(d.getUTCMinutes() - d.getUTCMinutes() % 2); return d.toISOString().slice(0, 16); };
+  let liveBusy = false;
+  async function loadLive() {
+    if (liveBusy || $('app').hidden) return; liveBusy = true;
+    try {
+      const s = new Date(); s.setMinutes(0, 0, 0); s.setHours(s.getHours() - 1);
+      const e = new Date(); e.setMinutes(0, 0, 0); e.setHours(e.getHours() + 1);
+      const r = await api('/stats/hits', { start: iso(s), end: iso(e), limit: 200 });
+      const c = {}; (r.hits || []).forEach(h => { if (h.path.startsWith('live/')) c[h.path.slice(5)] = h.count; });
+      const now = Date.now();
+      const n = Math.max(c[liveWin(now)] || 0, c[liveWin(now - 120e3)] || 0);
+      $('live').textContent = fmt(n);
+      $('live-note').textContent = (n === 1 ? 'visiteur actif' : 'visiteurs actifs') + ' ces 2 dernières minutes · vérifié à ' + new Date().toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    } catch (err) { $('live-note').textContent = 'En direct indisponible : ' + err.message; }
+    liveBusy = false;
+  }
+  setInterval(() => { if (!document.hidden) loadLive(); }, 20000);
+  setInterval(() => { if (!document.hidden && !$('app').hidden) load(); }, 120000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('app').hidden) { loadLive(); load(); } });
+  function openApp() { show('app'); loadLive().then(load); }
 
   // installation hors ligne (écran d'accueil)
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

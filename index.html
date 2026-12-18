@@ -674,6 +674,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     else viewStart = Date.now();
   });
   window.addEventListener('pagehide', sendDuration);
+  // présence en direct : un signal par tranche de 2 minutes (heure UTC) tant que la page est ouverte et visible
+  const liveWin = () => { const d = new Date(); d.setUTCSeconds(0, 0); d.setUTCMinutes(d.getUTCMinutes() - d.getUTCMinutes() % 2); return d.toISOString().slice(0, 16); };
+  let lastLive = '';
+  const beat = () => { if (document.hidden) return; const w = liveWin(); if (w !== lastLive) { lastLive = w; trackEvent('live/' + w, 'En ligne ' + w); } };
+  setInterval(beat, 15000); beat();
+  document.addEventListener('visibilitychange', beat);
 
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
