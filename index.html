@@ -682,8 +682,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   if (!device) { device = Math.random().toString(36).slice(2, 10); try { localStorage.setItem('evaz-device', device); } catch (e) {} }
   let lastLive = '';
   const beat = () => { if (document.hidden) return; const w = liveWin(); if (w !== lastLive) { lastLive = w; trackEvent('live/' + w + '/' + device, 'En ligne ' + w); } };
+  const leave = () => { if (!lastLive) return; trackEvent('live/' + liveWin() + '/' + device + '/off', 'Parti ' + liveWin()); lastLive = ''; };
   setInterval(beat, 15000); beat();
-  document.addEventListener('visibilitychange', beat);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else beat(); });
+  window.addEventListener('pagehide', leave);
 
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
