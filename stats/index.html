@@ -122,7 +122,7 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
     <section class="card live">
       <div class="liverow"><span class="dot" aria-hidden="true"></span><span class="label">En ce moment sur le site</span></div>
       <b id="live">–</b>
-      <small id="live-note">visiteurs actifs en ce moment · mis à jour toutes les 30 s</small>
+      <small id="live-note">visiteurs actifs en ce moment · appuie sur Actualiser pour mettre à jour</small>
       <div class="livechart" id="livechart"><svg></svg></div>
       <small>Connexions sur la dernière heure, par tranche de 2 minutes</small>
     </section>
@@ -374,13 +374,10 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); paddin
         liveSeries.push({ v: c[key] || 0, l: String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') });
       }
       drawLive();
-      $('live-note').textContent = (n === 1 ? 'visiteur actif' : 'visiteurs actifs') + ' en ce moment · mis à jour toutes les 30 s · ' + new Date().toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      $('live-note').textContent = (n === 1 ? 'visiteur actif' : 'visiteurs actifs') + ' en ce moment · mis à jour à ' + new Date().toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     } catch (err) { $('live-note').textContent = 'En direct indisponible : ' + err.message; }
     liveBusy = false;
   }
-  setInterval(() => { if (!document.hidden) loadLive(); }, 30000);
-  setInterval(() => { if (!document.hidden && !$('app').hidden) load(); }, 30000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('app').hidden) { loadLive(); load(); } });
   function openApp() { show('app'); loadLive().then(load); }
 
   // installation hors ligne (écran d'accueil)
